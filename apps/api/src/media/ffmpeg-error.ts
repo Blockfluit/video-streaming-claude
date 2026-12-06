@@ -115,8 +115,22 @@ export class FfmpegError extends Error {
  * reason instead of a 500 the admin cannot act on.
  */
 export class NoFrameError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'NoFrameError';
   }
+}
+
+/**
+ * An ffmpeg failure that only means "the seek found no frame".
+ *
+ * ffmpeg 6 exits 0 and writes nothing past the end of a file; ffmpeg 8 exits
+ * non-zero for the same seek, saying no packets arrived. Matching the wording
+ * rather than the exit code keeps a corrupt file reported as what it is.
+ */
+export function isNoFrameFailure(error: unknown): boolean {
+  return (
+    error instanceof FfmpegError &&
+    /Nothing was written into output file|Output file is empty/.test(error.stderr)
+  );
 }
