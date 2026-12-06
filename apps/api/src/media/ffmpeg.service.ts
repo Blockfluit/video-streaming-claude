@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { FfmpegError, NoFrameError } from './ffmpeg-error';
+import { FfmpegError, NoFrameError, isNoFrameFailure } from './ffmpeg-error';
 
 const execFileAsync = promisify(execFile);
 
@@ -214,30 +214,41 @@ export class FfmpegService {
      */
     filter: string,
   ): Promise<void> {
-    await run(
-      'ffmpeg',
-      this.ffmpeg,
-      [
-        '-hide_banner',
-        '-y',
-        '-ss',
-        String(Math.max(0, atSeconds)),
-        '-i',
-        source,
-        '-frames:v',
-        '1',
-        '-q:v',
-        '3',
-        // Even width and height: some JPEG encoders reject odd dimensions.
-        '-vf',
-        filter,
-        destination,
-      ],
-      { timeout: THUMBNAIL_TIMEOUT_MS },
-    );
+    try {
+      await run(
+        'ffmpeg',
+        this.ffmpeg,
+        [
+          '-hide_banner',
+          '-y',
+          '-ss',
+          String(Math.max(0, atSeconds)),
+          '-i',
+          source,
+          '-frames:v',
+          '1',
+          '-q:v',
+          '3',
+          // Even width and height: some JPEG encoders reject odd dimensions.
+          '-vf',
+          filter,
+          destination,
+        ],
+        { timeout: THUMBNAIL_TIMEOUT_MS },
+      );
+    } catch (error) {
+      // ffmpeg 8 fails outright on a seek past the end, where 6.1 exits 0 (below). Same answer either way.
+      if (isNoFrameFailure(error)) {
+        throw new NoFrameError(
+          `ffmpeg captured no frame at ${formatSeconds(atSeconds)} — the file may be shorter than that, or still being written.`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
 
     /**
-     * ffmpeg exits **0** having written nothing when the seek lands past the
+     * ffmpeg 6.1 exits **0** having written nothing when the seek lands past the
      * end of the file. It says so only on stderr — "Output file is empty,
      * nothing was encoded" — so an exit code is not enough to know a frame was
      * captured.

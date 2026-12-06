@@ -200,9 +200,12 @@ npm workspaces monorepo: `apps/web`, `apps/api`, `packages/shared`
   URL — where the response watchdog fails any 4xx in any frame and the run needs outbound internet.
   `e2e/hero.spec.ts` opts back out for the motion tests and stubs YouTube rather than reaching it.
 - **A collection's artwork is derived, not stored.** Its own `posterKey`/`bannerKey` are the *admin
-  override*; null means "not overridden", and it then shows its **first video's** picture by
-  `MEMBERSHIP_ORDER`, falling back to a stock image only when empty. Deriving on read makes it follow the
-  episodes instead of snapshotting something that rots. The inherited candidate goes through
+  override*; null means "not overridden", and it then shows its **last video's** picture — the last
+  episode of the highest **season number**, or the last film on a saga — falling back to a stock image
+  only when empty. Deriving on read makes it follow the episodes instead of snapshotting something that
+  rots. "Last" is **not** `MEMBERSHIP_ORDER` reversed: that opens on `seasonId`, a cuid, so it would
+  pick the last episode of an arbitrary season, and descending order puts nulls first, so an unnumbered
+  extra would win. Its own order sorts `season.number` and `orderIndex` descending with `nulls: 'last'`. The inherited candidate goes through
   `whereVisible(role)` like every nested read — a published collection may hold draft episodes, and a
   draft's poster isn't published art.
 - **The artwork routes never 404 for a missing picture.** Absent artwork is ordinary, and every card used

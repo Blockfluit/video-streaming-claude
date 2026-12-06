@@ -1,4 +1,4 @@
-import { FfmpegError, parseStructuredError, summariseStderr } from './ffmpeg-error';
+import { FfmpegError, isNoFrameFailure, parseStructuredError, summariseStderr } from './ffmpeg-error';
 
 describe('summariseStderr', () => {
   /**
@@ -171,5 +171,37 @@ describe('FfmpegError', () => {
 
       expect(error.message).toBe('ffmpeg failed: Encoder not found');
     });
+  });
+});
+
+describe('isNoFrameFailure', () => {
+  /**
+   * ffmpeg 8 (Ubuntu 26's) exits non-zero on a seek past the end, where 6.1
+   * exited 0 having written nothing. Same situation, so it must read the same.
+   * This is the stderr CI captured.
+   */
+  it('recognises ffmpeg 8 failing because the seek found no packets', () => {
+    const stderr = [
+      '[vost#0:0/mjpeg @ 0x55d1] Terminating thread with return code -22 (Invalid argument)',
+      '[out#0/image2 @ 0x55d2] Nothing was written into output file, because at least one of its streams received no packets.',
+      'frame=    0 fps=0.0 q=0.0 Lsize=       0KiB time=N/A bitrate=N/A speed=N/A elapsed=0:00:00.00',
+      'Conversion failed!',
+    ].join('\n');
+
+    expect(isNoFrameFailure(new FfmpegError('ffmpeg', 234, stderr))).toBe(true);
+  });
+
+  it('recognises the older empty-output wording too', () => {
+    expect(isNoFrameFailure(new FfmpegError('ffmpeg', 1, 'Output file is empty, nothing was encoded'))).toBe(true);
+  });
+
+  it('leaves a genuinely broken file as a failure', () => {
+    const stderr = 'EBML header parsing failed\nbroken.mkv: Invalid data found when processing input';
+
+    expect(isNoFrameFailure(new FfmpegError('ffmpeg', 1, stderr))).toBe(false);
+  });
+
+  it('ignores errors that are not ffmpeg failures at all', () => {
+    expect(isNoFrameFailure(new Error('Nothing was written into output file'))).toBe(false);
   });
 });

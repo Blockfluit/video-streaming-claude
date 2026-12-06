@@ -7,7 +7,6 @@ import type { Response } from 'express';
 import { type ArtworkResolution, resolveArtwork } from './artwork-resolution';
 import { whereVisible } from './publishing';
 import { StorageService } from './storage.service';
-import { MEMBERSHIP_ORDER } from '../collections/membership';
 import { artworkKeyOf, type ArtworkShape } from '../media/artwork';
 import { FALLBACK_CONTENT_TYPE, fallbackArtwork } from '../media/fallback-artwork';
 import type { Role } from '../prisma/generated/enums';
@@ -74,8 +73,9 @@ export class ImagesService {
    * A collection's poster or banner, which it may not own.
    *
    * Its own key is the admin's override; without one the collection shows its
-   * **first video's** artwork, by the same ordering every other collection read
-   * uses. A shelf's picture follows what is on it until somebody chooses one.
+   * **last video's** artwork — the last episode of the highest-numbered season,
+   * or the last film on a saga — so the shelf follows its newest instalment. A
+   * shelf's picture follows what is on it until somebody chooses one.
    *
    * The candidate video is filtered by the caller's visibility for the same
    * reason the nested reads are: a published collection may hold draft episodes,
@@ -99,12 +99,19 @@ export class ImagesService {
     // once a library has been curated, and this is a second query per card.
     let inherited: string | null = null;
     if (!own) {
-      const first = await this.prisma.collectionVideo.findFirst({
+      // Not MEMBERSHIP_ORDER reversed: its seasonId is a cuid, so seasons would come out in an
+      // order nobody chose. Nulls last, so an unnumbered extra never beats a real episode.
+      const last = await this.prisma.collectionVideo.findFirst({
         where: { collectionId: id, video: whereVisible(role) },
-        orderBy: [...MEMBERSHIP_ORDER],
+        orderBy: [
+          { season: { number: { sort: 'desc', nulls: 'last' } } },
+          { orderIndex: { sort: 'desc', nulls: 'last' } },
+          { video: { title: 'desc' } },
+          { id: 'desc' },
+        ],
         select: { video: { select: { posterKey: true, bannerKey: true } } },
       });
-      inherited = artworkKeyOf(first?.video, shape);
+      inherited = artworkKeyOf(last?.video, shape);
     }
 
     await this.sendResolved(resolveArtwork(own, inherited), shape, response);

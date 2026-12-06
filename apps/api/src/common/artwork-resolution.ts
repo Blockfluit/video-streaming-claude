@@ -3,13 +3,13 @@
  *
  * A collection's own key is an **admin override**, not the whole answer: null
  * there means "nobody has chosen one", and the shelf should then show what is on
- * it — the first video's artwork — rather than nothing. Only when there is no
+ * it — the last video's artwork — rather than nothing. Only when there is no
  * video either does the stock image apply.
  *
- * Deriving rather than copying the first episode's file at ingest is what makes
+ * Deriving rather than copying the last episode's file at ingest is what makes
  * that self-healing: the artwork follows the episodes when they are added,
  * reordered or removed, and there is no second copy to go stale. From outside it
- * looks like "the collection took its first episode's picture", without a
+ * looks like "the collection took its latest episode's picture", without a
  * snapshot that rots the moment the episode changes.
  *
  * Pure, and separate from the service, because the interesting part is the
