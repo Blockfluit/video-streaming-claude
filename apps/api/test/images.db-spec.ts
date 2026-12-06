@@ -210,12 +210,55 @@ describe('Artwork (real database)', () => {
      * add, reorder or remove one and the collection's picture keeps up, with no
      * second copy to go stale.
      */
-    it('falls back to its first video when nothing is set', async () => {
+    it('falls back to its last video when nothing is set', async () => {
       await prisma.collection.update({ where: { id: collectionId }, data: { posterKey: null } });
       await storage.save('derived', 'posters/film.png', Buffer.concat([PIXEL, PIXEL]));
 
       const response = await viewer.get(`/collections/${collectionId}/poster`).expect(200);
       expect(response.body).toEqual(Buffer.concat([PIXEL, PIXEL]));
+    });
+
+    /**
+     * "Last" is the running order's end: the highest season *number*, then the
+     * highest episode. Season 2 is created first so its cuid sorts lower — what a
+     * reversed MEMBERSHIP_ORDER would sort on instead — and the extra with no
+     * season or number is what a plain descending order puts first.
+     */
+    it('inherits from the last episode of the highest-numbered season', async () => {
+      await prisma.collection.update({ where: { id: collectionId }, data: { posterKey: null } });
+      const two = await prisma.season.create({
+        data: { collectionId, number: 2, slug: 'season-2', title: 'Season 2' },
+      });
+      const one = await prisma.season.create({
+        data: { collectionId, number: 1, slug: 'season-1', title: 'Season 1' },
+      });
+
+      const add = async (name: string, seasonId: string | null, orderIndex: number | null) => {
+        const posterKey = `posters/${name}.png`;
+        await storage.save('derived', posterKey, Buffer.concat([PIXEL, Buffer.from(name)]));
+        await prisma.video.create({
+          data: {
+            collections: { create: { collectionId, seasonId, orderIndex } },
+            slug: name,
+            title: name,
+            storageKey: `Films/${name}.mkv`,
+            contentTag: name,
+            originalName: `${name}.mkv`,
+            mimeType: 'video/x-matroska',
+            sizeBytes: BigInt(1024),
+            fileMtime: new Date(),
+            state: 'PUBLISHED',
+            posterKey,
+          },
+        });
+      };
+      await add('s2e1', two.id, 1);
+      await add('s2e2', two.id, 2);
+      await add('s1e9', one.id, 9);
+      await add('extra', null, null);
+
+      const response = await viewer.get(`/collections/${collectionId}/poster`).expect(200);
+      expect(response.body).toEqual(Buffer.concat([PIXEL, Buffer.from('s2e2')]));
     });
 
     it('prefers its own poster over the one it would inherit', async () => {
@@ -265,7 +308,7 @@ describe('Artwork (real database)', () => {
       expect(response.body).toEqual(PIXEL);
     });
 
-    it('inherits its banner from the first video too', async () => {
+    it('inherits its banner from the last video too', async () => {
       const response = await viewer.get(`/collections/${collectionId}/banner`).expect(200);
       expect(response.body).toEqual(PIXEL);
     });

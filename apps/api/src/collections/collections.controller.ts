@@ -76,7 +76,7 @@ export class CollectionsController {
    * Not throttled, for the same reason as video artwork: one per card.
    *
    * Neither of these 404s. A collection with no poster of its own shows its
-   * first video's, and the stock image only when it holds nothing.
+   * last video's, and the stock image only when it holds nothing.
    */
   @SkipThrottle()
   @Get(':id/poster')
@@ -133,7 +133,7 @@ export class CollectionsController {
   /**
    * Goes back to **inheriting**, which is not the same as removing the picture.
    *
-   * A collection with no override shows its first video's artwork, so this
+   * A collection with no override shows its last video's artwork, so this
    * restores what was there before someone uploaded over it rather than leaving
    * a blank shelf.
    */
